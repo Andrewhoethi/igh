@@ -1,1 +1,447 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
 
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Z-OPS — Preventiva de TI & Relatórios</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <!-- ===================== LOGIN (SUPERVISOR) ===================== -->
+    <div id="viewLogin" class="login-wrapper hidden">
+        <div class="login-card">
+            <div class="login-brand">
+                <div class="brand-badge">Z</div>
+                <div>
+                    <h1>Z-OPS</h1>
+                    <p>Controle & Relatórios de Preventiva de TI</p>
+                </div>
+            </div>
+
+            <form onsubmit="fazerLogin(event)" class="login-form">
+                <label class="field">
+                    <span>Usuário</span>
+                    <input type="text" id="loginUsuario" placeholder="gerente" autocomplete="username" required>
+                </label>
+                <label class="field">
+                    <span>Senha</span>
+                    <input type="password" id="loginSenha" placeholder="••••" autocomplete="current-password" required>
+                </label>
+                <p id="loginErro" class="error-text hidden">Usuário ou senha inválidos.</p>
+                <button type="submit" class="btn primary full">Entrar no Painel</button>
+            </form>
+
+            <div class="login-hint">
+                Acesso inicial: <strong>gerente</strong> / <strong>1234</strong><br>
+                <span>Técnicos acessam sem login pelo link e veem todos os 58 setores.</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== PAINEL DO SUPERVISOR ===================== -->
+    <div id="viewGestor" class="app-shell hidden">
+        <header class="topbar no-print">
+            <div class="brand">
+                <div class="brand-badge">Z</div>
+                <div class="brand-text">
+                    <h1 id="tituloOrganizacao">Maternidade — Preventiva de TI</h1>
+                    <p>Z-OPS • Central de Controle e Relatórios</p>
+                </div>
+            </div>
+
+            <div class="inline-actions">
+                <label class="btn secondary small" style="cursor:pointer;">
+                    📥 Importar Retorno
+                    <input type="file" accept="application/json" onchange="importarRetornoArquivo(event)" hidden>
+                </label>
+                <button type="button" class="btn secondary small" onclick="abrirModalConta()">⚙️ Config & Backup</button>
+                <button type="button" class="btn secondary small" onclick="fazerLogout()">🚪 Sair</button>
+            </div>
+        </header>
+
+        <!-- Cabeçalho exclusivo para Impressão / PDF -->
+        <div class="print-header">
+            <h1 id="printTitulo">Relatório de Manutenção Preventiva de TI</h1>
+            <p id="printSubtitulo"></p>
+        </div>
+
+        <nav class="tabs no-print">
+            <button class="tab-btn active" data-tab="relatorios" onclick="abrirAbaGestor('relatorios')">
+                📊 Relatórios <span id="badgeAlertas" class="badge hidden">0</span>
+            </button>
+            <button class="tab-btn" data-tab="escala" onclick="abrirAbaGestor('escala')">📋 Setores & Links</button>
+            <button class="tab-btn" data-tab="setores" onclick="abrirAbaGestor('setores')">⚙️ Cadastrar Setores</button>
+            <button class="tab-btn" data-tab="equipe" onclick="abrirAbaGestor('equipe')">👥 Equipe 12x36</button>
+        </nav>
+
+        <!-- BARRA GLOBAL DE PERÍODO LIVRE (DE X ATÉ Y) + TURNO -->
+        <div class="period-nav-bar no-print">
+            <div class="date-range-group">
+                <label class="inline-field">
+                    <span>De:</span>
+                    <input type="date" id="filtroDataInicio" onchange="atualizarPeriodoLivre()">
+                </label>
+                <label class="inline-field">
+                    <span>Até:</span>
+                    <input type="date" id="filtroDataFim" onchange="atualizarPeriodoLivre()">
+                </label>
+                <button type="button" class="btn secondary small" onclick="aplicarAtalhoPeriodo(15)">15 dias</button>
+                <button type="button" class="btn secondary small" onclick="aplicarAtalhoPeriodo(30)">30 dias</button>
+                <button type="button" class="btn secondary small" onclick="aplicarAtalhoMesAtual()">Mês atual</button>
+            </div>
+
+            <div class="period-type-switch" role="group" aria-label="Filtro de turno">
+                <button type="button" class="period-type-btn active" data-turno="todos" onclick="setFiltroTurnoGlobal('todos')">☀️🌙 Tarde + Noite</button>
+                <button type="button" class="period-type-btn" data-turno="tarde" onclick="setFiltroTurnoGlobal('tarde')">☀️ Só Tarde</button>
+                <button type="button" class="period-type-btn" data-turno="noite" onclick="setFiltroTurnoGlobal('noite')">🌙 Só Noite</button>
+            </div>
+
+            <div id="badgeParidadeHoje" class="parity-pill">—</div>
+        </div>
+
+        <!-- RESUMO FIXO (PERCENTUAIS + QUANTIDADES) -->
+        <div id="resumoPreventivaTopo" class="summary-strip"></div>
+
+        <!-- ===================== ABA 1: RELATÓRIOS ===================== -->
+        <section id="aba-relatorios" class="tab-panel active">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Produtividade por Técnico (no período selecionado)</h2>
+                        <p class="subtitle">Setores concluídos, máquinas revisadas e setores adiantados de colegas.</p>
+                    </div>
+                    <div class="inline-actions no-print">
+                        <button class="btn secondary" onclick="exportarCSVPreventiva()">📊 Baixar Excel (.csv)</button>
+                        <button class="btn primary" onclick="window.print()">🖨️ Gerar PDF / Imprimir</button>
+                    </div>
+                </div>
+                <div id="tabelaProdutividadeEquipe"></div>
+            </div>
+
+            <div class="two-col-grid">
+                <div class="card">
+                    <h2>Raio-X de Problemas de TI</h2>
+                    <p class="subtitle" style="margin-bottom:12px;">Itens que mais falharam nas máquinas revisadas no período.</p>
+                    <div id="raioXProblemas"></div>
+                </div>
+
+                <div class="card">
+                    <h2>Gargalo por Turno (Tarde vs. Noite)</h2>
+                    <p class="subtitle" style="margin-bottom:12px;">Avanço separado por regra de turno dos setores.</p>
+                    <div id="gargaloTurnos"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Fila de Problemas & N° de Chamados</h2>
+                        <p class="subtitle">Máquinas marcadas como "Problema" ou com chamado registrado no período.</p>
+                    </div>
+                </div>
+                <div id="listaOcorrencias"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Detalhamento & Assinaturas por Setor</h2>
+                        <p class="subtitle">Quem executou, data, máquinas revisadas e assinatura de confirmação.</p>
+                    </div>
+                    <select id="filtroRelatorioStatus" class="filter-select no-print" onchange="renderRelatorios()">
+                        <option value="todos">Mostrar todos os setores</option>
+                        <option value="faltam">Somente os que faltam</option>
+                        <option value="concluidos">Somente concluídos (assinados)</option>
+                    </select>
+                </div>
+                <div id="resumoPorSetor"></div>
+            </div>
+        </section>
+
+        <!-- ===================== ABA 2: ESCALA & LINKS ===================== -->
+        <section id="aba-escala" class="tab-panel">
+            <div class="card no-print">
+                <div class="card-header">
+                    <div>
+                        <h2>1. Enviar Links para a Equipe</h2>
+                        <p class="subtitle">Todos veem os 58 setores para acompanhar quanto falta e poder adiantar. Os setores de cada um ficam destacados.</p>
+                    </div>
+                </div>
+                <div id="listaLinksEquipe" class="links-grid"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>2. Distribuição de Setores & Preenchimento</h2>
+                        <p class="subtitle">Troque o responsável, altere a regra de turno ou abra a ficha para preencher/assinar direto por aqui.</p>
+                    </div>
+                    <button class="btn secondary small no-print" onclick="distribuirEquilibrado()">⚖️ Distribuir Equilibrado</button>
+                </div>
+
+                <div class="filter-toolbar no-print">
+                    <input type="search" id="buscaSetorEscala" class="search-input"
+                        placeholder="🔎 Buscar setor ou andar (ex: UTIN, 3° ANDAR, CME...)"
+                        oninput="renderEscalaManual()">
+                    <select id="filtroFuncEscala" class="filter-select" onchange="renderEscalaManual()">
+                        <option value="todos">Todos os técnicos</option>
+                    </select>
+                </div>
+
+                <div id="chipsFiltroEscala" class="filter-chips no-print">
+                    <button type="button" class="chip active" data-filtro="todos" onclick="setFiltroRapidoEscala('todos')">Todos</button>
+                    <button type="button" class="chip" data-filtro="faltam" onclick="setFiltroRapidoEscala('faltam')">⏳ Faltam</button>
+                    <button type="button" class="chip" data-filtro="concluidos" onclick="setFiltroRapidoEscala('concluidos')">✍️ Assinados</button>
+                    <button type="button" class="chip" data-filtro="noite" onclick="setFiltroRapidoEscala('noite')">🌙 Somente Noite</button>
+                    <button type="button" class="chip" data-filtro="tarde" onclick="setFiltroRapidoEscala('tarde')">☀️ Somente Tarde</button>
+                    <button type="button" class="chip" data-filtro="conflito" onclick="setFiltroRapidoEscala('conflito')">⚠️ Conflito</button>
+                </div>
+
+                <div id="listaEscalaManual" class="escala-grid"></div>
+            </div>
+        </section>
+
+        <!-- ===================== ABA 3: CADASTRAR SETORES ===================== -->
+        <section id="aba-setores" class="tab-panel">
+            <div class="card no-print">
+                <h2>Cadastrar Novo Setor</h2>
+                <div class="add-row">
+                    <input type="text" id="novoSetorNome" placeholder="Ex: SALA DE PARTO - 2° ANDAR">
+                    <select id="novoSetorTurno">
+                        <option value="qualquer">🔄 Qualquer Turno</option>
+                        <option value="noite">🌙 Somente Noite</option>
+                        <option value="tarde">☀️ Somente Tarde</option>
+                    </select>
+                    <button class="btn primary" onclick="adicionarSetor()">+ Adicionar Setor</button>
+                </div>
+            </div>
+
+            <div class="filter-toolbar no-print" style="margin-bottom:14px;">
+                <input type="search" id="buscaSetorConfig" class="search-input"
+                    placeholder="🔎 Filtrar setores cadastrados..." oninput="renderSetoresConfig()">
+            </div>
+
+            <div id="listaSetoresConfig" class="sectors-config-grid"></div>
+        </section>
+
+        <!-- ===================== ABA 4: EQUIPE 12x36 ===================== -->
+        <section id="aba-equipe" class="tab-panel">
+            <div class="card no-print">
+                <h2>Cadastrar Técnico</h2>
+                <div class="add-row">
+                    <input type="text" id="novoFuncNome" placeholder="Nome completo">
+                    <input type="text" id="novoFuncCargo" placeholder="Função (Ex: Técnico de TI)">
+                    <select id="novoFuncTurno">
+                        <option value="tarde">☀️ Turno Tarde (12h)</option>
+                        <option value="noite">🌙 Turno Noite (12h)</option>
+                    </select>
+                    <select id="novoFuncEscala">
+                        <option value="par">📅 Dia Par (12x36)</option>
+                        <option value="impar">📅 Dia Ímpar (12x36)</option>
+                    </select>
+                    <button class="btn primary" onclick="adicionarFuncionario()">+ Adicionar</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Equipe Cadastrada (editável)</h2>
+                <div id="listaEquipe"></div>
+            </div>
+        </section>
+    </div>
+
+    <!-- ===================== MODO TÉCNICO (VÊ TODOS OS 58 SETORES) ===================== -->
+    <div id="viewFuncionario" class="app-shell employee-shell hidden">
+        <header class="employee-header">
+            <div class="brand">
+                <div class="brand-badge">Z</div>
+                <div>
+                    <h1 id="empTituloOrg">Z-OPS • Preventiva de TI</h1>
+                    <p id="empSubtitulo">—</p>
+                </div>
+            </div>
+            <span class="locked-pill" id="empBadgeTurno">👨‍💻 Técnico</span>
+        </header>
+
+        <section class="emp-progress-grid">
+            <div class="card compact-card">
+                <div class="emp-progress-top">
+                    <strong>🏥 Geral da Maternidade</strong>
+                    <span class="progress-badge" id="empProgressoGeralTexto">0%</span>
+                </div>
+                <div class="progress-track"><div class="progress-fill" id="empBarraGeral"></div></div>
+                <small class="subtitle" id="empFaltamGeralTexto" style="display:block; margin-top:6px;">—</small>
+            </div>
+
+            <div class="card compact-card">
+                <div class="emp-progress-top">
+                    <strong id="empNomeBanner">⭐ Meus Setores</strong>
+                    <span class="progress-badge" id="empProgressoMeuTexto">0%</span>
+                </div>
+                <div class="progress-track"><div class="progress-fill" id="empBarraMeu"></div></div>
+                <small class="subtitle" id="empFaltamMeuTexto" style="display:block; margin-top:6px;">—</small>
+            </div>
+        </section>
+
+        <div class="card compact-card">
+            <div class="filter-toolbar" style="margin-bottom:8px;">
+                <input type="search" id="buscaSetorEmp" class="search-input"
+                    placeholder="🔎 Buscar qualquer setor ou andar..." oninput="renderModoFuncionario()">
+            </div>
+            <div id="chipsFiltroEmp" class="filter-chips" style="margin-bottom:0;">
+                <button type="button" class="chip active" data-filtro="todos" onclick="setFiltroEmp('todos')">🏥 Todos</button>
+                <button type="button" class="chip" data-filtro="meus" onclick="setFiltroEmp('meus')">⭐ Só os meus</button>
+                <button type="button" class="chip" data-filtro="faltam" onclick="setFiltroEmp('faltam')">⏳ Faltam</button>
+                <button type="button" class="chip" data-filtro="adiantar" onclick="setFiltroEmp('adiantar')">⚡ Outros p/ adiantar</button>
+                <button type="button" class="chip" data-filtro="tarde" onclick="setFiltroEmp('tarde')">☀️ Tarde</button>
+                <button type="button" class="chip" data-filtro="noite" onclick="setFiltroEmp('noite')">🌙 Noite</button>
+                <button type="button" class="chip" data-filtro="concluidos" onclick="setFiltroEmp('concluidos')">✍️ Assinados</button>
+            </div>
+        </div>
+
+        <div id="listaSetoresFuncionario" class="emp-sector-list"></div>
+
+        <div class="employee-footer-bar">
+            <button class="btn primary full" onclick="abrirModalEnvioRetorno()">
+                ✅ Enviar Atualização ao Supervisor
+            </button>
+        </div>
+    </div>
+
+    <!-- ===================== MODAL: FICHA PREVENTIVA + ASSINATURA ===================== -->
+    <div id="modalFichaSetor" class="modal-backdrop hidden no-print" onclick="fecharModalFicha()">
+        <div class="modal-box modal-xl modal-scroll" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div>
+                    <h3 id="fichaSetorTitulo">Setor</h3>
+                    <p id="fichaSetorSubtitulo" class="subtitle"></p>
+                </div>
+                <button type="button" class="icon-btn" onclick="fecharModalFicha()">✕</button>
+            </div>
+
+            <div class="ficha-top-row">
+                <label class="field" style="flex:1.2;">
+                    <span>Setor</span>
+                    <input type="text" id="fichaNomeSetor" readonly>
+                </label>
+                <label class="field" style="flex:1;">
+                    <span>Técnico que executou</span>
+                    <input type="text" id="fichaNomeTecnico" placeholder="Nome do técnico">
+                </label>
+                <label class="field" style="width:165px;">
+                    <span>Data da preventiva</span>
+                    <input type="date" id="fichaDataExecucao">
+                </label>
+            </div>
+
+            <div class="ficha-section-head">
+                <div>
+                    <h4>Equipamentos do Setor</h4>
+                    <p class="subtitle">Preenchimento livre (nada é obrigatório na hora). Máquinas anteriores carregam automaticamente.</p>
+                </div>
+                <button type="button" class="btn secondary small" onclick="adicionarMaquinaFicha()">+ Adicionar Equipamento</button>
+            </div>
+
+            <div id="fichaListaMaquinas" class="machines-list"></div>
+
+            <hr class="divider">
+
+            <div class="signature-section">
+                <div class="ficha-section-head" style="margin-bottom:8px;">
+                    <div>
+                        <h4>✍️ Assinatura de Confirmação do Setor</h4>
+                        <p class="subtitle">A assinatura marca o setor como concluído no período.</p>
+                    </div>
+                    <button type="button" class="btn secondary small" onclick="limparAssinaturaCanvas()">🧹 Limpar Assinatura</button>
+                </div>
+
+                <label class="field" style="margin-bottom:8px;">
+                    <span>Assinado por (opcional)</span>
+                    <input type="text" id="fichaAssinadoPor" placeholder="Nome de quem assinou no setor">
+                </label>
+
+                <div class="sig-canvas-wrap">
+                    <canvas id="canvasAssinatura" width="560" height="145"></canvas>
+                    <span id="sigPlaceholder" class="sig-placeholder">Assine aqui com o dedo ou mouse</span>
+                </div>
+                <p id="fichaAssinaturaInfo" class="subtitle" style="margin-top:6px;"></p>
+            </div>
+
+            <div class="modal-footer-actions">
+                <button type="button" class="btn secondary" onclick="fecharModalFicha()">Cancelar</button>
+                <button type="button" class="btn primary" onclick="salvarFichaSetor()">💾 Salvar Ficha</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== MODAL: ENVIAR RETORNO ===================== -->
+    <div id="modalRetorno" class="modal-backdrop hidden no-print" onclick="fecharModalEnvioRetorno()">
+        <div class="modal-box" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h3>Enviar Atualização ao Supervisor</h3>
+                <button class="icon-btn" onclick="fecharModalEnvioRetorno()">✕</button>
+            </div>
+            <p id="resumoEnvioRetorno" class="subtitle" style="margin-bottom:14px;"></p>
+            <div class="stack-actions">
+                <button class="btn primary full" onclick="enviarWhatsAppRetorno()">💬 Enviar Link pelo WhatsApp</button>
+                <button class="btn secondary full" onclick="copiarMensagemRetorno()">📋 Copiar Mensagem com Link</button>
+                <button class="btn secondary full" onclick="baixarRetornoJSON()">⬇️ Baixar Arquivo de Retorno (.json)</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== MODAL: CONFIGURAÇÕES & BACKUP ===================== -->
+    <div id="modalConta" class="modal-backdrop hidden no-print" onclick="fecharModalConta()">
+        <div class="modal-box modal-scroll" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h3>Configurações, Conta & Backup</h3>
+                <button class="icon-btn" onclick="fecharModalConta()">✕</button>
+            </div>
+
+            <form onsubmit="salvarConfigLocal(event)" class="login-form">
+                <label class="field">
+                    <span>Nome da Maternidade / Unidade</span>
+                    <input type="text" id="inputOrganizacao" required>
+                </label>
+                <button type="submit" class="btn primary full">Salvar Nome</button>
+            </form>
+
+            <hr class="divider">
+
+            <form onsubmit="salvarContaGerente(event)" class="login-form">
+                <label class="field">
+                    <span>Usuário do Supervisor</span>
+                    <input type="text" id="configUsuario" required>
+                </label>
+                <label class="field">
+                    <span>Nova Senha</span>
+                    <input type="password" id="configSenha" placeholder="Digite a nova senha" required>
+                </label>
+                <button type="submit" class="btn secondary full">Atualizar Login e Senha</button>
+            </form>
+
+            <hr class="divider">
+
+            <div class="inline-actions">
+                <button class="btn secondary small" onclick="exportarBackupJSON()">⬇️ Backup (.json)</button>
+                <label class="btn secondary small" style="cursor:pointer;">
+                    ⬆️ Restaurar (.json)
+                    <input type="file" accept="application/json" onchange="importarBackupJSON(event)" hidden>
+                </label>
+                <button class="btn danger small" onclick="resetarSistema()">Resetar 58 Setores</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast" aria-live="polite"></div>
+
+    <script src="app.js"></script>
+</body>
+
+</html>
